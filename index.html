@@ -65,7 +65,7 @@
     <button class="chip" id="fieldBtn">BRIGHTFIELD</button>
     <button class="chip" id="soundBtn">SOUND ON</button>
   </div>
-  <p class="small" style="margin:10px 0 0;max-width:560px;line-height:1.6;opacity:.9">Tap your blue cell, tap a target, then keep tapping to decant. Pause and the bud sets off. Drag your cell to nudge it.</p>
+  <p class="small" style="margin:10px 0 0;max-width:560px;line-height:1.6;opacity:.9">Tap your blue cell, tap a target, then keep tapping: each tap adds more than the last (+1, +2, +3…). Pause and the bud sets off. Strong attacks lose less to the defence. Drag your cell to nudge it.</p>
 </div>
 
 <div class="overlay dim" id="pause">
@@ -83,12 +83,12 @@
   <button class="btn" id="againBtn">PLAY AGAIN</button>
   <button class="btn" id="endQuitBtn">TITLE</button>
 </div>
-<div id="ver">v0.1</div>
+<div id="ver">v0.2</div>
 
 <script>
 (() => {
 'use strict';
-const VERSION = 'v0.1';
+const VERSION = 'v0.2';
 const W = 1200, H = 820, TOP = 64;           // world size; TOP keeps cells clear of the HUD
 const TEAM = [
   {name:'neutral', col:'#9A9894'},
@@ -96,10 +96,10 @@ const TEAM = [
   {name:'red',    col:'#DC2626'},
   {name:'yellow', col:'#EAB308'},
 ];
-const SIZE = { S:{r:34, rate:0.5, cap:20}, M:{r:50, rate:1, cap:50}, L:{r:72, rate:2, cap:100} };
-const BUD_RELEASE = 0.55;   // seconds of no tapping before a bud sets off
-const BUD_SPEED = 115;
-const MAXDRIFT = 30, MINDRIFT = 7;
+const SIZE = { S:{r:34, rate:0.25, cap:20}, M:{r:50, rate:0.6, cap:50}, L:{r:72, rate:1.4, cap:100} };
+const BUD_RELEASE = 0.9;    // seconds of no tapping before a bud sets off
+const BUD_SPEED = 72;
+const MAXDRIFT = 18, MINDRIFT = 4;
 const DISHES = 12;
 
 const store = {
@@ -305,7 +305,7 @@ let clock = 0, demo = true, aiTeams = [], aiTimers = {};
 const sel = {}, tgt = {}, pend = {};   // per team
 
 function makeCell(x,y,size,team,val){
-  const s = SIZE[size], a = Math.random()*Math.PI*2, sp = MINDRIFT + Math.random()*(16-MINDRIFT);
+  const s = SIZE[size], a = Math.random()*Math.PI*2, sp = MINDRIFT + Math.random()*(11-MINDRIFT);
   return { x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, size, r:s.r, rate:s.rate, cap:s.cap, team, val,
            m:s.r*s.r/2500, ph1:Math.random()*6.28, ph2:Math.random()*6.28, rot:Math.random()*6.28, cap_a:Math.random()*6.28, flash:0, id:Math.random() };
 }
@@ -317,7 +317,7 @@ function buildLevel(n, isDemo){
   const rivals = twoP ? [2] : (n <= 2 ? [2] : [2,3]);
   const place = (size, team, val, x, y) => { const c = makeCell(x,y,size,team,val); cells.push(c); return c; };
   // starting cells
-  place('L', 1, isDemo?30:20, 170, H*0.62);
+  place('L', 1, isDemo?30:26, 170, H*0.62);
   if (!isDemo && n >= 6 && !twoP) place('S', 1, 6, 140, H*0.3);
   if (rivals.length === 1){ place('L', 2, 20 + (twoP?0:Math.min(n,8)), W-170, H*0.42); }
   else { place('L', 2, 18 + n, W-180, TOP+150); place('L', 3, 16 + n, W-180, H-140); }
@@ -333,19 +333,28 @@ function buildLevel(n, isDemo){
     place(size, 0, Math.round(base * (0.8 + n*0.04)), x, y);
   }
   aiTeams = isDemo ? [1,2,3] : rivals.filter(t => !(twoP && t===2));
-  aiTimers = {}; for (const t of aiTeams) aiTimers[t] = 2 + Math.random()*2;
+  aiTimers = {}; for (const t of aiTeams) aiTimers[t] = 4 + Math.random()*3;
   clock = 0;
 }
 
 // ---------- buds ----------
+// Defence: the attacker loses a share of the bud that shrinks as the attack outweighs the defence.
+// loss = 0.6 * D/(A+D): equal forces lose 30%, a 3:1 attack loses 15%, a 1:3 attack loses 45%.
+const DEF = 0.6;
+function effective(A, D){ return D <= 0 ? A : A*(1 - DEF*D/(A+D)); }
+function needFor(D){ return Math.floor(D*(DEF/2 + Math.sqrt(DEF*DEF/4 + 1))) + 1; }   // smallest A that captures
 function budR(v){ return 9 + Math.min(v, 24)*0.65; }
 function decant(team){
   const s = sel[team], t = tgt[team]; if (!s || !t || s.team !== team) return;
   if (s.val < 2) { s.flash = 0.25; return; }
   let b = pend[team];
-  if (!b || b.target !== t || b.src !== s){ if (b) launch(team); b = pend[team] = { src:s, target:t, team, val:0, x:s.x, y:s.y, vx:0, vy:0, attached:true, last:0, free:false, age:0 }; }
-  b.val += 1; s.val -= 1; b.last = 0;
-  if (!demo || team===1) Audio.tick(b.val);
+  if (!b || b.target !== t || b.src !== s){ if (b) launch(team); b = pend[team] = { src:s, target:t, team, val:0, step:0, x:s.x, y:s.y, vx:0, vy:0, attached:true, last:0, free:false, age:0 }; }
+  // each tap in a run adds one more than the last: +1, +2, +3 ...
+  b.step += 1;
+  const add = Math.min(b.step, Math.floor(s.val) - 1);
+  b.val += add; s.val -= add; b.last = 0;
+  fx.push({x:b.x, y:b.y-budR(b.val)-8, t:0, txt:'+'+add, col:TEAM[team].col});
+  if (!demo || team===1) Audio.tick(b.step*3);
 }
 function attachPos(b){
   const s = b.src, t = b.target, a = Math.atan2(t.y - s.y, t.x - s.x), rr = s.r + budR(b.val)*0.7 + 4;
@@ -366,13 +375,15 @@ function aiSend(team, src, target, v){
   sel[team] = src; tgt[team] = target;
   const b = pend[team] = { src, target, team, val:0, x:src.x, y:src.y, vx:0, vy:0, attached:true, last:0, free:false, age:0, ai:true };
   const n = Math.min(v, Math.floor(src.val) - 1); if (n <= 0) { pend[team] = null; return; }
-  b.val = n; src.val -= n; b.last = BUD_RELEASE - 0.25;
+  b.val = n; src.val -= n; b.last = BUD_RELEASE - 0.4;
 }
 function impact(b, c){
   Audio.thud(b.val);
   fx.push({x:b.x, y:b.y, r:budR(b.val), t:0, col:TEAM[b.team].col});
   if (c.team === b.team){ c.val += b.val; return; }
-  c.val -= b.val;
+  const dmg = effective(b.val, c.val);
+  fx.push({x:b.x, y:b.y-budR(b.val)-6, t:0, txt:'-'+Math.round(dmg), col:TEAM[b.team].col});
+  c.val -= dmg;
   if (c.val < 0){
     const was = c.team;
     c.team = b.team; c.val = -c.val; c.flash = 1;
@@ -399,7 +410,7 @@ function aiThink(team){
     for (const t of cells){
       if (t.team === team) continue;
       const d = Math.hypot(t.x-s.x, t.y-s.y);
-      const need = t.val + 2 + (t.team ? t.rate*d/BUD_SPEED : 0);
+      const need = needFor(t.val + (t.team ? t.rate*d/BUD_SPEED : 0)) + 1;
       if (need > s.val - 2) continue;
       const growth = SIZE[t.size].rate * 6;
       const score = growth - need*0.6 - d*0.02 + (t.team===1 ? 4 + lvl*0.4 : 0) + Math.random()*3;
@@ -407,9 +418,9 @@ function aiThink(team){
     }
   }
   if (best){
-    let left = Math.ceil(best.need + 1 + Math.random()*3);
+    let left = Math.ceil(best.need + Math.random()*3);
     const chunk = Math.max(6, Math.ceil(left/(1 + (Math.random()*2|0))));
-    const send = () => { if (!best.s || best.s.team!==team || left<=0) return; const n = Math.min(chunk,left); aiSend(team, best.s, best.t, n); left -= n; if (left>0) setTimeout(send, 700 + Math.random()*500); };
+    const send = () => { if (!best.s || best.s.team!==team || left<=0) return; const n = Math.min(chunk,left); aiSend(team, best.s, best.t, n); left -= n; if (left>0) setTimeout(send, 1200 + Math.random()*800); };
     send();
   }
 }
@@ -427,7 +438,7 @@ function step(dt){
   for (const c of cells){
     const sp = Math.hypot(c.vx, c.vy);
     if (sp > MAXDRIFT) { const k = Math.pow(0.55, dt); c.vx *= k; c.vy *= k; }
-    else if (sp < MINDRIFT) { const a = Math.random()*6.28; c.vx += Math.cos(a)*4*dt*10; c.vy += Math.sin(a)*4*dt*10; }
+    else if (sp < MINDRIFT) { const a = Math.random()*6.28; c.vx += Math.cos(a)*25*dt; c.vy += Math.sin(a)*25*dt; }
     c.x += c.vx*dt; c.y += c.vy*dt;
     if (c.x < c.r+6){ c.x = c.r+6; c.vx = Math.abs(c.vx); }
     if (c.x > W-c.r-6){ c.x = W-c.r-6; c.vx = -Math.abs(c.vx); }
@@ -455,7 +466,7 @@ function step(dt){
     b.age += dt;
     const t = b.target, a = Math.atan2(t.y-b.y, t.x-b.x), cur = Math.atan2(b.vy, b.vx);
     let da = a - cur; while (da > Math.PI) da -= 2*Math.PI; while (da < -Math.PI) da += 2*Math.PI;
-    const na = cur + Math.max(-1.6*dt, Math.min(1.6*dt, da));
+    const na = cur + Math.max(-1.2*dt, Math.min(1.2*dt, da));
     b.vx = Math.cos(na)*BUD_SPEED; b.vy = Math.sin(na)*BUD_SPEED;
     b.x += b.vx*dt; b.y += b.vy*dt;
     const br = budR(b.val);
@@ -476,13 +487,13 @@ function step(dt){
     }
   }
   buds = buds.filter(b => !b.dead);
-  fx.forEach(f => f.t += dt); fx = fx.filter(f => f.t < (f.big?1.2:0.6));
+  fx.forEach(f => f.t += dt); fx = fx.filter(f => f.t < (f.txt?0.9:f.big?1.2:0.6));
   // AI
   for (const t of aiTeams){
     aiTimers[t] -= dt;
     if (aiTimers[t] <= 0){
       const lvl = demo ? 5 : dish;
-      aiTimers[t] = Math.max(1.1, 4.2 - lvl*0.22) + Math.random()*1.6;
+      aiTimers[t] = Math.max(2.4, 7 - lvl*0.35) + Math.random()*2.5;
       aiThink(t);
     }
   }
@@ -580,7 +591,12 @@ function render(t, dt){
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r*1.42, 0, Math.PI*2); ctx.stroke();
     if (tgt[k]){ const g = tgt[k]; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5; ctx.setLineDash([2,7]);
       ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(g.x,g.y); ctx.stroke();
-      ctx.beginPath(); ctx.arc(g.x, g.y, g.r*1.55, 0, Math.PI*2); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r*1.55, 0, Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.font = "600 13px 'IBM Plex Mono', monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const label = g.team === k ? 'reinforce' : 'need ' + needFor(Math.floor(g.val));
+      const ly = g.y - g.r*1.55 - 12; const tw = ctx.measureText(label).width + 14;
+      ctx.fillStyle = dark ? 'rgba(10,10,10,.7)' : 'rgba(240,239,234,.8)'; ctx.fillRect(g.x - tw/2, ly - 10, tw, 20);
+      ctx.fillStyle = col; ctx.fillText(label, g.x, ly + 1); }
     ctx.restore();
   }
   for (const c of cells) drawCell(c, t);
@@ -589,7 +605,8 @@ function render(t, dt){
     if (!b.ai){ ctx.save(); ctx.strokeStyle = TEAM[k].col; ctx.lineWidth = 1.5; const p = (b.last/BUD_RELEASE); ctx.globalAlpha = 0.6*(1-p); ctx.beginPath(); ctx.arc(b.x,b.y,budR(b.val)+8+p*22,0,Math.PI*2); ctx.stroke(); ctx.restore(); }
     drawBud(b, t); } }
   for (const b of buds) drawBud(b, t);
-  for (const f of fx){ const life = f.big?1.2:0.6, p = f.t/life; ctx.strokeStyle = f.col; ctx.globalAlpha = 1-p; ctx.lineWidth = f.big?3:2;
+  for (const f of fx){ if (f.txt){ const p = f.t/0.9; ctx.globalAlpha = 1-p; ctx.fillStyle = f.col; ctx.font = "700 15px 'IBM Plex Mono', monospace"; ctx.textAlign='center'; ctx.fillText(f.txt, f.x, f.y - p*22); ctx.globalAlpha = 1; continue; }
+    const life = f.big?1.2:0.6, p = f.t/life; ctx.strokeStyle = f.col; ctx.globalAlpha = 1-p; ctx.lineWidth = f.big?3:2;
     ctx.beginPath(); ctx.arc(f.x, f.y, f.r*(1+p*(f.big?0.8:1.2)), 0, Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1; }
 }
 
@@ -653,7 +670,7 @@ function startGame(two){
   $('dishLbl').textContent = twoP ? 'TWO PLAYERS' : `DISH ${dish}`;
   $('share').innerHTML = (twoP ? [1,0,2] : [1,0,...aiTeams]).map(k => `<div data-k="${k}" style="background:${k?TEAM[k].col:'#BDBDB8'};flex:1 1 0"></div>`).join('');
   const h = $('hint');
-  h.textContent = twoP ? 'Blue plays the left half of the screen, red the right' : 'Tap your cell · tap a target · keep tapping to decant · pause and it sets off';
+  h.textContent = twoP ? 'Blue plays the left half of the screen, red the right' : 'Tap your cell · tap a target · keep tapping (+1, +2, +3…) · pause and it sets off';
   h.style.opacity = 1; setTimeout(() => h.style.opacity = 0, 6000);
 }
 function toTitle(){
