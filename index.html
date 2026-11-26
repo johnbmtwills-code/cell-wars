@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Cell Wars</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans+Condensed:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#111;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+  #hud{position:fixed;left:0;right:0;top:0;height:56px;display:none;align-items:center;gap:18px;padding:0 max(16px,env(safe-area-inset-left));box-sizing:border-box;background:rgba(20,20,19,.55);color:#EDEDEA;font-family:'IBM Plex Mono',monospace;z-index:5}
+  #hud .t{font-weight:700;letter-spacing:.22em;font-size:14px}
+  #hud .d{font-size:13px;opacity:.8;letter-spacing:.08em}
+  #share{flex:1;display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden}
+  #share div{height:100%;transition:flex-grow .4s}
+  .rbtn{width:44px;height:44px;border-radius:22px;border:1.5px solid currentColor;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  .overlay{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:10;color:#111;text-align:center}
+  .overlay.dim{background:rgba(10,10,10,.45);color:#F2F1EC}
+  h1{margin:0;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:min(104px,13vw);letter-spacing:.18em;line-height:1;padding-left:.18em}
+  h2{margin:0;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:min(56px,9vw);letter-spacing:.16em;padding-left:.16em}
+  .tag{margin:0;font-family:'IBM Plex Sans Condensed',sans-serif;font-size:20px;letter-spacing:.04em}
+  .btn{min-width:260px;height:56px;border-radius:28px;font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;letter-spacing:.16em;cursor:pointer;border:1.5px solid currentColor;background:rgba(240,239,234,.35);color:inherit;padding:0 28px}
+  .btn.primary{background:#111;color:#F2F1EC;border-color:#111}
+  .dim .btn.primary{background:#F2F1EC;color:#111;border-color:#F2F1EC}
+  .row{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+  .small{font-family:'IBM Plex Mono',monospace;font-size:13px}
+  .chip{height:44px;padding:0 18px;border-radius:22px;border:1.5px solid currentColor;background:transparent;color:inherit;font-family:'IBM Plex Mono',monospace;font-size:13px;letter-spacing:.08em;cursor:pointer}
+  #hint{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;font-family:'IBM Plex Mono',monospace;font-size:13px;color:#EDEDEA;opacity:0;transition:opacity 1s;pointer-events:none;z-index:4;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+  #ver{position:fixed;right:16px;bottom:12px;font-family:'IBM Plex Mono',monospace;font-size:12px;z-index:11;color:#1a1a1a}
+  #title{background:radial-gradient(ellipse 42% 48% at 50% 50%, rgba(140,138,134,.72), rgba(140,138,134,0))}
+  body.dark #title{color:#EDEDEA;background:radial-gradient(ellipse 42% 48% at 50% 50%, rgba(18,18,17,.75), rgba(18,18,17,0))}
+  body.dark #title .btn.primary{background:#EDEDEA;color:#111;border-color:#EDEDEA}
+  body.dark #title .btn{background:rgba(20,20,20,.35)}
+  body.dark #ver{color:#cfcfcb}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="t">CELL WARS</div>
+  <div class="d" id="dishLbl">DISH 1</div>
+  <div id="share"></div>
+  <div class="d" id="clock">00:00</div>
+  <button class="rbtn" id="pauseBtn" aria-label="Pause"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="1" width="3" height="12" fill="currentColor"/><rect x="9" y="1" width="3" height="12" fill="currentColor"/></svg></button>
+</div>
+<div id="hint"></div>
+
+<div class="overlay" id="title" style="display:flex">
+  <h1>CELL WARS</h1>
+  <p class="tag">Breed. Spread. Absorb.</p>
+  <div style="height:18px"></div>
+  <div class="row small">
+    <button class="chip" id="prevDish" aria-label="Previous dish">‹</button>
+    <span id="dishPick" style="min-width:150px">DISH 1 / 12</span>
+    <button class="chip" id="nextDish" aria-label="Next dish">›</button>
+  </div>
+  <button class="btn primary" id="playBtn">PLAY</button>
+  <button class="btn" id="twoBtn">TWO PLAYERS</button>
+  <div class="row" style="margin-top:6px">
+    <button class="chip" id="fieldBtn">BRIGHTFIELD</button>
+    <button class="chip" id="soundBtn">SOUND ON</button>
+  </div>
+  <p class="small" style="margin:10px 0 0;max-width:560px;line-height:1.6;opacity:.9">Tap your blue cell, tap a target, then keep tapping to decant. Pause and the bud sets off. Drag your cell to nudge it.</p>
+</div>
+
+<div class="overlay dim" id="pause">
+  <h2>PAUSED</h2>
+  <button class="btn primary" id="resumeBtn">RESUME</button>
+  <button class="btn" id="restartBtn">RESTART DISH</button>
+  <button class="btn" id="muteBtn">SOUND ON</button>
+  <button class="btn" id="quitBtn">QUIT TO TITLE</button>
+</div>
+
+<div class="overlay dim" id="end">
+  <h2 id="endTitle">SLIDE CLEARED</h2>
+  <p class="tag" id="endSub"></p>
+  <button class="btn primary" id="nextBtn">NEXT DISH</button>
+  <button class="btn" id="againBtn">PLAY AGAIN</button>
+  <button class="btn" id="endQuitBtn">TITLE</button>
+</div>
+<div id="ver">v0.1</div>
+
+<script>
+(() => {
+'use strict';
+const VERSION = 'v0.1';
+const W = 1200, H = 820, TOP = 64;           // world size; TOP keeps cells clear of the HUD
+const TEAM = [
+  {name:'neutral', col:'#9A9894'},
+  {name:'blue',   col:'#2563EB'},
+  {name:'red',    col:'#DC2626'},
+  {name:'yellow', col:'#EAB308'},
+];
+const SIZE = { S:{r:34, rate:0.5, cap:20}, M:{r:50, rate:1, cap:50}, L:{r:72, rate:2, cap:100} };
+const BUD_RELEASE = 0.55;   // seconds of no tapping before a bud sets off
+const BUD_SPEED = 115;
+const MAXDRIFT = 30, MINDRIFT = 7;
+const DISHES = 12;
+
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('cellwars.'+k); return v===null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem('cellwars.'+k, JSON.stringify(v)); } catch(e){} }
+};
+
+// ---------- canvas & scaling ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let DPR = 1, SW = 0, SH = 0, scale = 1, ox = 0, oy = 0;
+let dark = store.get('dark', false);
+let soundOn = store.get('sound', true);
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  SW = window.innerWidth; SH = window.innerHeight;
+  cv.width = Math.round(SW*DPR); cv.height = Math.round(SH*DPR);
+  scale = Math.min(SW/W, SH/H);
+  ox = (SW - W*scale)/2; oy = (SH - H*scale)/2;
+  buildBackdrop();
+}
+window.addEventListener('resize', resize);
+
+// ---------- seeded random ----------
+function rng(seed){ let s = seed>>>0 || 1; return () => { s ^= s<<13; s>>>=0; s ^= s>>>17; s ^= s<<5; s>>>=0; return s/4294967296; }; }
+
+// ---------- backdrop: out-of-focus red blood cells, grain, vignette ----------
+let bd = null, grains = [], scratches = [];
+function buildBackdrop(){
+  const pad = 60;
+  const bw = Math.round((SW+pad*2)*DPR), bh = Math.round((SH+pad*2)*DPR);
+  bd = document.createElement('canvas'); bd.width = bw; bd.height = bh;
+  const b = bd.getContext('2d');
+  const R = rng(7);
+  b.fillStyle = dark ? '#121211' : '#8C8A86'; b.fillRect(0,0,bw,bh);
+  const k = DPR * Math.max(scale, 0.6);
+  const layers = [
+    {n: 16, r:[110,170], a: dark?0.55:0.5, soft: 0.5},
+    {n: 15, r:[70,120],  a: dark?0.8:0.75, soft: 0.3},
+  ];
+  for (const L of layers){
+    for (let i=0;i<L.n;i++){
+      const x = R()*bw, y = R()*bh, r = (L.r[0] + R()*(L.r[1]-L.r[0]))*k;
+      const sx = 0.85 + R()*0.15, ang = R()*Math.PI;
+      b.save(); b.translate(x,y); b.rotate(ang); b.scale(1,sx); b.globalAlpha = L.a;
+      const g = b.createRadialGradient(0,0,0,0,0,r*(1+L.soft*0.5));
+      if (dark){
+        g.addColorStop(0,'rgba(33,32,31,1)'); g.addColorStop(0.38,'rgba(36,35,33,1)');
+        g.addColorStop(0.62,'rgba(46,45,43,1)'); g.addColorStop(0.86,'rgba(92,91,88,1)');
+        g.addColorStop(0.94,'rgba(70,69,66,.6)'); g.addColorStop(1,'rgba(18,18,17,0)');
+      } else {
+        g.addColorStop(0,'rgba(153,151,147,1)'); g.addColorStop(0.38,'rgba(150,148,144,1)');
+        g.addColorStop(0.62,'rgba(131,129,125,1)'); g.addColorStop(0.86,'rgba(108,106,102,1)');
+        g.addColorStop(0.94,'rgba(120,118,114,.6)'); g.addColorStop(1,'rgba(140,138,134,0)');
+      }
+      b.fillStyle = g; b.beginPath(); b.arc(0,0,r*(1+L.soft*0.5),0,Math.PI*2); b.fill();
+      b.restore();
+    }
+  }
+  // uneven exposure
+  const ex = b.createRadialGradient(bw*0.42,bh*0.45,0,bw*0.42,bh*0.45,Math.max(bw,bh)*0.5);
+  ex.addColorStop(0, dark?'rgba(60,60,56,.25)':'rgba(170,168,163,.28)'); ex.addColorStop(1,'rgba(0,0,0,0)');
+  b.fillStyle = ex; b.fillRect(0,0,bw,bh);
+  // grain tiles
+  grains = [];
+  for (let n=0;n<4;n++){
+    const g = document.createElement('canvas'); g.width = g.height = 220;
+    const gc = g.getContext('2d'), id = gc.createImageData(220,220), d = id.data;
+    for (let i=0;i<d.length;i+=4){ const v = Math.random()<0.5?0:255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=Math.random()*(dark?46:40); }
+    gc.putImageData(id,0,0); grains.push(ctx.createPattern(g,'repeat'));
+  }
+}
+let flick = 0, grainIx = 0, grainT = 0;
+function drawBackdrop(t, dt){
+  ctx.setTransform(1,0,0,1,0,0);
+  const dx = Math.sin(t*0.031)*24*DPR - 60*DPR, dy = Math.cos(t*0.023)*18*DPR - 60*DPR;
+  ctx.drawImage(bd, dx, dy);
+  // projector flicker
+  flick += (Math.random()-0.5)*0.02; flick *= 0.9;
+  const fa = 0.04 + Math.abs(flick) + (Math.random()<0.004?0.06:0);
+  ctx.fillStyle = `rgba(0,0,0,${fa})`; ctx.fillRect(0,0,cv.width,cv.height);
+  // grain
+  grainT += dt; if (grainT > 0.07){ grainT = 0; grainIx = (grainIx+1)%grains.length; }
+  ctx.save(); ctx.fillStyle = grains[grainIx];
+  ctx.translate((Math.random()*220)|0,(Math.random()*220)|0);
+  ctx.fillRect(-220,-220,cv.width+440,cv.height+440); ctx.restore();
+  // scratches
+  if (Math.random()<0.03) scratches.push({x:Math.random()*cv.width, life:0.15+Math.random()*0.5, a:0.05+Math.random()*0.1, y0:Math.random()*cv.height*0.3, y1:cv.height*(0.6+Math.random()*0.4), w:Math.random()*6-3});
+  ctx.lineWidth = 1*DPR;
+  for (const s of scratches){ s.life -= dt; ctx.strokeStyle = `rgba(235,233,226,${s.a})`; ctx.beginPath(); ctx.moveTo(s.x,s.y0); ctx.lineTo(s.x+s.w*DPR,s.y1); ctx.stroke(); }
+  scratches = scratches.filter(s => s.life > 0);
+  // vignette
+  const v = ctx.createRadialGradient(cv.width/2,cv.height/2,Math.min(cv.width,cv.height)*0.35,cv.width/2,cv.height/2,Math.hypot(cv.width,cv.height)*0.62);
+  v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${dark?0.8:0.62})`);
+  ctx.fillStyle = v; ctx.fillRect(0,0,cv.width,cv.height);
+}
+
+// ---------- audio: ambient industrial, slightly foreboding ----------
+const Audio = (() => {
+  let ac = null, master = null, verb = null, droneF = null, tension = 0, started = false;
+  function impulse(sec, decay){
+    const len = ac.sampleRate*sec, buf = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c=0;c<2;c++){ const d = buf.getChannelData(c); for (let i=0;i<len;i++) d[i] = (Math.random()*2-1)*Math.pow(1-i/len, decay); }
+    return buf;
+  }
+  function start(){
+    if (started) { if (ac.state==='suspended') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ac = new AC(); started = true;
+    master = ac.createGain(); master.gain.value = soundOn ? 0.9 : 0; master.connect(ac.destination);
+    verb = ac.createConvolver(); verb.buffer = impulse(4.5, 2.6);
+    const vg = ac.createGain(); vg.gain.value = 0.55; verb.connect(vg); vg.connect(master);
+    // drone: detuned low saws through a slowly breathing low-pass
+    droneF = ac.createBiquadFilter(); droneF.type = 'lowpass'; droneF.frequency.value = 220; droneF.Q.value = 6;
+    const dg = ac.createGain(); dg.gain.value = 0.0; dg.gain.linearRampToValueAtTime(0.16, ac.currentTime+6);
+    droneF.connect(dg); dg.connect(master); dg.connect(verb);
+    [55, 55.37, 82.6, 27.5].forEach((f,i) => {
+      const o = ac.createOscillator(); o.type = i===3 ? 'sine' : 'sawtooth'; o.frequency.value = f;
+      const g = ac.createGain(); g.gain.value = i===3 ? 0.9 : (i===2 ? 0.18 : 0.35);
+      o.connect(g); g.connect(droneF); o.start();
+    });
+    const lfo = ac.createOscillator(); lfo.frequency.value = 0.045; const lg = ac.createGain(); lg.gain.value = 90;
+    lfo.connect(lg); lg.connect(droneF.frequency); lfo.start();
+    // ventilation hiss: filtered noise, slowly swept
+    const nb = ac.createBuffer(1, ac.sampleRate*3, ac.sampleRate), nd = nb.getChannelData(0);
+    for (let i=0;i<nd.length;i++) nd[i] = Math.random()*2-1;
+    const ns = ac.createBufferSource(); ns.buffer = nb; ns.loop = true;
+    const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 500; nf.Q.value = 1.4;
+    const ng = ac.createGain(); ng.gain.value = 0.035;
+    const nl = ac.createOscillator(); nl.frequency.value = 0.07; const nlg = ac.createGain(); nlg.gain.value = 260;
+    nl.connect(nlg); nlg.connect(nf.frequency); nl.start();
+    ns.connect(nf); nf.connect(ng); ng.connect(master); ng.connect(verb); ns.start();
+    schedule();
+  }
+  // distant struck metal: inharmonic partials, long tail, mostly reverb
+  function clang(){
+    if (!ac) return; const t = ac.currentTime, base = 70 + Math.random()*90;
+    [1, 2.76, 5.4, 8.93, 13.3].forEach((m,i) => {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = base*m*(1+(Math.random()-0.5)*0.01);
+      const g = ac.createGain(); const a = 0.05/(i+1);
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(a,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+3+Math.random()*3);
+      o.connect(g); g.connect(verb); if (i<2) g.connect(master); o.start(t); o.stop(t+7);
+    });
+  }
+  // muffled clank: short low noise thump
+  function clank(){
+    if (!ac) return; const t = ac.currentTime;
+    const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(90,t); o.frequency.exponentialRampToValueAtTime(38,t+0.25);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.12,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.4);
+    const f = ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 300;
+    o.connect(f); f.connect(g); g.connect(verb); o.start(t); o.stop(t+0.5);
+  }
+  // unresolved minor swell
+  function swell(){
+    if (!ac) return; const t = ac.currentTime;
+    const sets = [[110,130.8,155.6],[103.8,123.5,155.6],[110,116.5,164.8],[98,116.5,146.8]];
+    const notes = sets[(Math.random()*sets.length)|0];
+    notes.forEach(f => {
+      const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = (Math.random()-0.5)*14;
+      const fl = ac.createBiquadFilter(); fl.type='lowpass'; fl.frequency.value = 700;
+      const g = ac.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.028+tension*0.02,t+5); g.gain.linearRampToValueAtTime(0,t+12);
+      o.connect(fl); fl.connect(g); g.connect(verb); g.connect(master); o.start(t); o.stop(t+12.5);
+    });
+  }
+  function schedule(){
+    const loop = (fn, lo, hi) => { const go = () => { fn(); setTimeout(go, (lo + Math.random()*(hi-lo))*1000); }; setTimeout(go, (lo*0.5 + Math.random()*(hi-lo))*1000); };
+    loop(clang, 7, 16); loop(clank, 9, 22); loop(swell, 18, 32);
+  }
+  function setTension(x){
+    tension += (x - tension)*0.02;
+    if (droneF) droneF.frequency.setTargetAtTime(200 + tension*260, ac.currentTime, 2);
+  }
+  function tick(n){ // decant
+    if (!ac) return; const t = ac.currentTime;
+    const o = ac.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(260+Math.min(n,20)*18,t); o.frequency.exponentialRampToValueAtTime(140,t+0.08);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.09,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.12);
+    const f = ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=900;
+    o.connect(f); f.connect(g); g.connect(master); g.connect(verb); o.start(t); o.stop(t+0.15);
+  }
+  function thud(v){ // bud lands
+    if (!ac) return; const t = ac.currentTime;
+    const o = ac.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(120,t); o.frequency.exponentialRampToValueAtTime(45,t+0.22);
+    const g = ac.createGain(); g.gain.setValueAtTime(Math.min(0.06+v*0.008,0.2),t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.3);
+    o.connect(g); g.connect(master); g.connect(verb); o.start(t); o.stop(t+0.35);
+  }
+  function capture(good){
+    if (!ac) return; const t = ac.currentTime;
+    (good ? [82.4,123.5] : [77.8,110]).forEach((f,i) => {
+      const o = ac.createOscillator(); o.type='triangle'; o.frequency.value=f;
+      const g = ac.createGain(); g.gain.setValueAtTime(0,t+i*0.05); g.gain.linearRampToValueAtTime(0.12,t+0.06+i*0.05); g.gain.exponentialRampToValueAtTime(0.0001,t+2.2);
+      o.connect(g); g.connect(master); g.connect(verb); o.start(t); o.stop(t+2.4);
+    });
+    if (good) clang();
+  }
+  function setOn(on){ if (master) master.gain.setTargetAtTime(on?0.9:0, ac.currentTime, 0.2); }
+  return { start, setTension, tick, thud, capture, setOn };
+})();
+
+// ---------- game state ----------
+let cells = [], buds = [], fx = [];
+let mode = 'title';           // title | play | paused | end
+let twoP = false, dish = store.get('dish', 1), unlocked = store.get('unlocked', 1);
+let clock = 0, demo = true, aiTeams = [], aiTimers = {};
+const sel = {}, tgt = {}, pend = {};   // per team
+
+function makeCell(x,y,size,team,val){
+  const s = SIZE[size], a = Math.random()*Math.PI*2, sp = MINDRIFT + Math.random()*(16-MINDRIFT);
+  return { x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, size, r:s.r, rate:s.rate, cap:s.cap, team, val,
+           m:s.r*s.r/2500, ph1:Math.random()*6.28, ph2:Math.random()*6.28, rot:Math.random()*6.28, cap_a:Math.random()*6.28, flash:0, id:Math.random() };
+}
+
+function buildLevel(n, isDemo){
+  cells = []; buds = []; fx = [];
+  for (const k of [1,2,3]) { sel[k]=null; tgt[k]=null; pend[k]=null; }
+  const R = rng(n*977 + (isDemo?13:0));
+  const rivals = twoP ? [2] : (n <= 2 ? [2] : [2,3]);
+  const place = (size, team, val, x, y) => { const c = makeCell(x,y,size,team,val); cells.push(c); return c; };
+  // starting cells
+  place('L', 1, isDemo?30:20, 170, H*0.62);
+  if (!isDemo && n >= 6 && !twoP) place('S', 1, 6, 140, H*0.3);
+  if (rivals.length === 1){ place('L', 2, 20 + (twoP?0:Math.min(n,8)), W-170, H*0.42); }
+  else { place('L', 2, 18 + n, W-180, TOP+150); place('L', 3, 16 + n, W-180, H-140); }
+  if (!twoP && n >= 9) place('M', 2, 14, W-360, H*0.5);
+  // neutrals
+  const count = 7 + Math.min(n, 6);
+  let tries = 0;
+  while (cells.length < count + 3 && tries++ < 400){
+    const pick = R(); const size = pick < 0.35 ? 'S' : pick < 0.78 ? 'M' : 'L';
+    const r = SIZE[size].r, x = 120 + R()*(W-240), y = TOP + r + 20 + R()*(H - TOP - 2*r - 40);
+    if (cells.some(c => Math.hypot(c.x-x, c.y-y) < c.r + r + 50)) continue;
+    const base = size==='S' ? 4 + R()*8 : size==='M' ? 10 + R()*14 : 20 + R()*20;
+    place(size, 0, Math.round(base * (0.8 + n*0.04)), x, y);
+  }
+  aiTeams = isDemo ? [1,2,3] : rivals.filter(t => !(twoP && t===2));
+  aiTimers = {}; for (const t of aiTeams) aiTimers[t] = 2 + Math.random()*2;
+  clock = 0;
+}
+
+// ---------- buds ----------
+function budR(v){ return 9 + Math.min(v, 24)*0.65; }
+function decant(team){
+  const s = sel[team], t = tgt[team]; if (!s || !t || s.team !== team) return;
+  if (s.val < 2) { s.flash = 0.25; return; }
+  let b = pend[team];
+  if (!b || b.target !== t || b.src !== s){ if (b) launch(team); b = pend[team] = { src:s, target:t, team, val:0, x:s.x, y:s.y, vx:0, vy:0, attached:true, last:0, free:false, age:0 }; }
+  b.val += 1; s.val -= 1; b.last = 0;
+  if (!demo || team===1) Audio.tick(b.val);
+}
+function attachPos(b){
+  const s = b.src, t = b.target, a = Math.atan2(t.y - s.y, t.x - s.x), rr = s.r + budR(b.val)*0.7 + 4;
+  b.x = s.x + Math.cos(a)*rr; b.y = s.y + Math.sin(a)*rr; b.ang = a;
+}
+function launch(team){
+  const b = pend[team]; if (!b) return; pend[team] = null;
+  if (b.val <= 0) return;
+  attachPos(b);
+  b.attached = false; b.vx = Math.cos(b.ang)*BUD_SPEED; b.vy = Math.sin(b.ang)*BUD_SPEED;
+  // equal and opposite: a gentle push on the parent
+  const s = b.src, k = (b.val*BUD_SPEED*0.022)/s.m;
+  s.vx -= Math.cos(b.ang)*k; s.vy -= Math.sin(b.ang)*k;
+  buds.push(b);
+}
+function aiSend(team, src, target, v){
+  if (pend[team]) launch(team);
+  sel[team] = src; tgt[team] = target;
+  const b = pend[team] = { src, target, team, val:0, x:src.x, y:src.y, vx:0, vy:0, attached:true, last:0, free:false, age:0, ai:true };
+  const n = Math.min(v, Math.floor(src.val) - 1); if (n <= 0) { pend[team] = null; return; }
+  b.val = n; src.val -= n; b.last = BUD_RELEASE - 0.25;
+}
+function impact(b, c){
+  Audio.thud(b.val);
+  fx.push({x:b.x, y:b.y, r:budR(b.val), t:0, col:TEAM[b.team].col});
+  if (c.team === b.team){ c.val += b.val; return; }
+  c.val -= b.val;
+  if (c.val < 0){
+    const was = c.team;
+    c.team = b.team; c.val = -c.val; c.flash = 1;
+    for (const k of [1,2,3]){ if (sel[k]===c && k!==c.team) { sel[k]=null; tgt[k]=null; } if (tgt[k]===c && sel[k] && sel[k].team!==k) tgt[k]=null; }
+    if (!demo) Audio.capture(b.team === 1 || (twoP && b.team===2));
+    fx.push({x:c.x, y:c.y, r:c.r, t:0, col:TEAM[b.team].col, big:true});
+  } else c.flash = 0.35;
+}
+
+// ---------- AI ----------
+function aiThink(team){
+  const mine = cells.filter(c => c.team === team);
+  if (!mine.length) return;
+  const lvl = demo ? 5 : dish;
+  // reinforce a threatened cell sometimes
+  const threatened = mine.find(c => buds.some(b => b.team!==team && b.target===c && b.val >= c.val*0.8));
+  if (threatened && Math.random() < 0.5 + lvl*0.03){
+    const helper = mine.filter(c => c!==threatened && c.val > 12).sort((a,b) => b.val-a.val)[0];
+    if (helper){ aiSend(team, helper, threatened, Math.floor(helper.val*0.4)); return; }
+  }
+  let best = null, bestScore = -1e9;
+  for (const s of mine){
+    if (s.val < 8) continue;
+    for (const t of cells){
+      if (t.team === team) continue;
+      const d = Math.hypot(t.x-s.x, t.y-s.y);
+      const need = t.val + 2 + (t.team ? t.rate*d/BUD_SPEED : 0);
+      if (need > s.val - 2) continue;
+      const growth = SIZE[t.size].rate * 6;
+      const score = growth - need*0.6 - d*0.02 + (t.team===1 ? 4 + lvl*0.4 : 0) + Math.random()*3;
+      if (score > bestScore){ bestScore = score; best = {s, t, need}; }
+    }
+  }
+  if (best){
+    let left = Math.ceil(best.need + 1 + Math.random()*3);
+    const chunk = Math.max(6, Math.ceil(left/(1 + (Math.random()*2|0))));
+    const send = () => { if (!best.s || best.s.team!==team || left<=0) return; const n = Math.min(chunk,left); aiSend(team, best.s, best.t, n); left -= n; if (left>0) setTimeout(send, 700 + Math.random()*500); };
+    send();
+  }
+}
+
+// ---------- physics ----------
+function step(dt){
+  clock += dt;
+  // breeding
+  for (const c of cells){
+    if (c.team && c.val < c.cap) c.val = Math.min(c.cap, c.val + c.rate*dt);
+    c.flash = Math.max(0, c.flash - dt*1.5);
+    c.rot += dt*0.05; c.cap_a += dt*0.12;
+  }
+  // drift, walls
+  for (const c of cells){
+    const sp = Math.hypot(c.vx, c.vy);
+    if (sp > MAXDRIFT) { const k = Math.pow(0.55, dt); c.vx *= k; c.vy *= k; }
+    else if (sp < MINDRIFT) { const a = Math.random()*6.28; c.vx += Math.cos(a)*4*dt*10; c.vy += Math.sin(a)*4*dt*10; }
+    c.x += c.vx*dt; c.y += c.vy*dt;
+    if (c.x < c.r+6){ c.x = c.r+6; c.vx = Math.abs(c.vx); }
+    if (c.x > W-c.r-6){ c.x = W-c.r-6; c.vx = -Math.abs(c.vx); }
+    if (c.y < TOP+c.r){ c.y = TOP+c.r; c.vy = Math.abs(c.vy); }
+    if (c.y > H-c.r-6){ c.y = H-c.r-6; c.vy = -Math.abs(c.vy); }
+  }
+  // cell-cell bounce
+  for (let i=0;i<cells.length;i++) for (let j=i+1;j<cells.length;j++){
+    const a = cells[i], b = cells[j], dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx,dy), min = a.r+b.r+14;
+    if (d < min && d > 0.01){
+      const nx = dx/d, ny = dy/d, over = (min-d), tm = a.m+b.m;
+      a.x -= nx*over*b.m/tm; a.y -= ny*over*b.m/tm; b.x += nx*over*a.m/tm; b.y += ny*over*a.m/tm;
+      const rv = (b.vx-a.vx)*nx + (b.vy-a.vy)*ny;
+      if (rv < 0){ const imp = -1.9*rv/tm; a.vx -= imp*b.m*nx; a.vy -= imp*b.m*ny; b.vx += imp*a.m*nx; b.vy += imp*a.m*ny; }
+    }
+  }
+  // pending buds
+  for (const k of [1,2,3]){
+    const b = pend[k]; if (!b) continue;
+    if (b.src.team !== k || cells.indexOf(b.target) < 0){ b.src.team===k ? (b.src.val += b.val) : 0; pend[k]=null; continue; }
+    attachPos(b); b.last += dt; if (b.last > BUD_RELEASE) launch(k);
+  }
+  // travelling buds: home on target; whatever they touch first takes the hit
+  for (const b of buds){
+    b.age += dt;
+    const t = b.target, a = Math.atan2(t.y-b.y, t.x-b.x), cur = Math.atan2(b.vy, b.vx);
+    let da = a - cur; while (da > Math.PI) da -= 2*Math.PI; while (da < -Math.PI) da += 2*Math.PI;
+    const na = cur + Math.max(-1.6*dt, Math.min(1.6*dt, da));
+    b.vx = Math.cos(na)*BUD_SPEED; b.vy = Math.sin(na)*BUD_SPEED;
+    b.x += b.vx*dt; b.y += b.vy*dt;
+    const br = budR(b.val);
+    if (!b.free && Math.hypot(b.x-b.src.x, b.y-b.src.y) > b.src.r + br + 2) b.free = true;
+    for (const c of cells){
+      if (c === b.src && !b.free) continue;
+      if (Math.hypot(b.x-c.x, b.y-c.y) < c.r + br*0.6){ impact(b, c); b.dead = true; break; }
+    }
+    if (b.age > 25) b.dead = true;
+  }
+  // opposing buds cancel each other
+  for (let i=0;i<buds.length;i++) for (let j=i+1;j<buds.length;j++){
+    const a = buds[i], b = buds[j]; if (a.dead || b.dead || a.team===b.team) continue;
+    if (Math.hypot(a.x-b.x, a.y-b.y) < budR(a.val)+budR(b.val)){
+      const m = Math.min(a.val, b.val); a.val -= m; b.val -= m;
+      fx.push({x:(a.x+b.x)/2, y:(a.y+b.y)/2, r:12, t:0, col:'#ddd'}); Audio.thud(m*0.5);
+      if (a.val<=0) a.dead = true; if (b.val<=0) b.dead = true;
+    }
+  }
+  buds = buds.filter(b => !b.dead);
+  fx.forEach(f => f.t += dt); fx = fx.filter(f => f.t < (f.big?1.2:0.6));
+  // AI
+  for (const t of aiTeams){
+    aiTimers[t] -= dt;
+    if (aiTimers[t] <= 0){
+      const lvl = demo ? 5 : dish;
+      aiTimers[t] = Math.max(1.1, 4.2 - lvl*0.22) + Math.random()*1.6;
+      aiThink(t);
+    }
+  }
+  // nudge
+  for (const id in drags){ const d = drags[id]; if (d.cell && d.dragging && d.cell.team === d.team){
+    const c = d.cell, fx_ = d.wx - c.x, fy_ = d.wy - c.y, dist = Math.hypot(fx_, fy_);
+    if (dist > 4){ const acc = Math.min(dist, 160)*0.35/c.m; c.vx += fx_/dist*acc*dt; c.vy += fy_/dist*acc*dt; }
+  }}
+}
+
+function totals(){
+  const t = [0,0,0,0];
+  for (const c of cells) t[c.team] += c.val;
+  for (const b of buds) t[b.team] += b.val;
+  for (const k of [1,2,3]) if (pend[k]) t[k] += pend[k].val;
+  return t;
+}
+function checkEnd(){
+  if (demo) {
+    const alive = [1,2,3].filter(k => cells.some(c=>c.team===k));
+    if (alive.length <= 1 || clock > 150) buildLevel(1 + (Math.random()*6|0), true);
+    return;
+  }
+  const has = k => cells.some(c => c.team===k) || buds.some(b => b.team===k) || pend[k];
+  const players = twoP ? [1,2] : [1];
+  const foes = twoP ? [] : aiTeams;
+  if (twoP){
+    if (!has(1) || !has(2)) endGame(has(1) ? 'BLUE WINS' : 'RED WINS', 'The slide belongs to one colour.', true);
+  } else if (!has(1)) endGame('ABSORBED', 'Your last cell has been taken.', false);
+  else if (!foes.some(has)) endGame('SLIDE CLEARED', `Dish ${dish} in ${fmt(clock)}.`, true);
+}
+
+// ---------- drawing ----------
+function wob(c, a, t){ return 1 + 0.022*Math.sin(2*a + c.ph1 + t*0.5) + 0.013*Math.sin(3*a + c.ph2 - t*0.37) + 0.006*Math.sin(5*a + t*0.8); }
+function blobPath(x, y, r, c, t, rr){
+  ctx.beginPath();
+  const n = 48;
+  for (let i=0;i<=n;i++){ const a = i/n*Math.PI*2, k = r*wob(c, a, t)*(rr||1); const px = x + Math.cos(a)*k, py = y + Math.sin(a)*k; i ? ctx.lineTo(px,py) : ctx.moveTo(px,py); }
+  ctx.closePath();
+}
+function ink(){ return dark ? '#F1F0EB' : '#111111'; }
+function drawCell(c, t){
+  const col = TEAM[c.team].col, neutral = c.team===0, r = c.r;
+  const sc = neutral ? (dark?'#8A8A86':'#5E5D5A') : col;
+  // spikes
+  const n = Math.max(10, Math.floor(r/4.2));
+  ctx.strokeStyle = sc; ctx.fillStyle = sc; ctx.lineWidth = 1.6; ctx.globalAlpha = neutral ? 0.8 : 1;
+  for (let i=0;i<n;i++){
+    const a = i/n*Math.PI*2 + c.rot, k = r*wob(c,a,t);
+    const x1 = c.x + Math.cos(a)*k, y1 = c.y + Math.sin(a)*k, x2 = c.x + Math.cos(a)*(k+7), y2 = c.y + Math.sin(a)*(k+7);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x2+Math.cos(a)*2.4, y2+Math.sin(a)*2.4, 3.1, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // envelope
+  blobPath(c.x, c.y, r, c, t);
+  if (neutral){ ctx.fillStyle = dark ? '#1d1d1c' : '#D8D7D2'; ctx.globalAlpha = dark?0.85:0.75; ctx.fill(); ctx.globalAlpha = 1; ctx.setLineDash([3,5]); }
+  else { ctx.fillStyle = col; ctx.globalAlpha = dark ? 0.3 : 0.2; ctx.fill(); ctx.globalAlpha = 1; }
+  ctx.strokeStyle = sc; ctx.lineWidth = c.size==='L' ? 4 : 3; ctx.stroke(); ctx.setLineDash([]);
+  if (c.flash > 0){ blobPath(c.x,c.y,r,c,t); ctx.strokeStyle = dark?'#fff':'#fff'; ctx.globalAlpha = c.flash; ctx.lineWidth = 6; ctx.stroke(); ctx.globalAlpha = 1; }
+  // inner dotted membrane
+  blobPath(c.x, c.y, r, c, t, 0.84); ctx.setLineDash([1,4]); ctx.lineWidth = 1.2; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  // cone-shaped capsid
+  const L = r*0.95, w1 = r*0.72, w2 = r*0.30, ang = Math.sin(c.cap_a)*0.5;
+  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(ang);
+  ctx.beginPath(); ctx.moveTo(-L/2,-w1/2); ctx.lineTo(L/2,-w2/2); ctx.quadraticCurveTo(L/2+w2*0.5,0,L/2,w2/2); ctx.lineTo(-L/2,w1/2); ctx.quadraticCurveTo(-L/2-w1*0.45,0,-L/2,-w1/2); ctx.closePath();
+  ctx.fillStyle = neutral ? (dark?'#333331':'#BDBCB7') : col; ctx.globalAlpha = neutral ? 1 : (dark?0.55:0.34); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = sc; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.restore();
+  const tx = c.x - Math.cos(ang)*L*0.12, ty = c.y - Math.sin(ang)*L*0.12;
+  const fs = c.size==='S' ? 15 : c.size==='M' ? 20 : 27;
+  ctx.font = `700 ${fs}px 'IBM Plex Mono', monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = neutral ? (dark?'#C2C1BC':'#2A2A28') : ink();
+  ctx.fillText(Math.floor(c.val), tx, ty+1);
+}
+function drawBud(b, t){
+  const r = budR(b.val), col = TEAM[b.team].col, n = 10;
+  const fake = { ph1: b.val, ph2: b.val*1.7 };
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
+  for (let i=0;i<n;i++){ const a = i/n*Math.PI*2 + t*0.2; const x1 = b.x+Math.cos(a)*r, y1 = b.y+Math.sin(a)*r, x2 = b.x+Math.cos(a)*(r+4), y2 = b.y+Math.sin(a)*(r+4);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.beginPath(); ctx.arc(x2,y2,1.8,0,Math.PI*2); ctx.fill(); }
+  blobPath(b.x, b.y, r, fake, t);
+  ctx.globalAlpha = dark ? 0.45 : 0.3; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.font = `700 ${b.val<10?13:12}px 'IBM Plex Mono', monospace`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle = ink(); ctx.fillText(b.val, b.x, b.y+1);
+}
+function render(t, dt){
+  drawBackdrop(t, dt);
+  ctx.setTransform(scale*DPR,0,0,scale*DPR,ox*DPR,oy*DPR);
+  // targeting lines
+  for (const k of [1,2,3]){
+    const s = sel[k]; if (!s || (demo) || aiTeams.includes(k)) continue;
+    const col = TEAM[k].col;
+    ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash([6,7]); ctx.lineDashOffset = -t*20;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r*1.42, 0, Math.PI*2); ctx.stroke();
+    if (tgt[k]){ const g = tgt[k]; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5; ctx.setLineDash([2,7]);
+      ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(g.x,g.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r*1.55, 0, Math.PI*2); ctx.stroke(); }
+    ctx.restore();
+  }
+  for (const c of cells) drawCell(c, t);
+  for (const k of [1,2,3]){ const b = pend[k]; if (b){ ctx.save(); ctx.strokeStyle = TEAM[k].col; ctx.lineWidth = 12; ctx.lineCap='round'; ctx.globalAlpha = 0.3;
+    ctx.beginPath(); ctx.moveTo(b.src.x + Math.cos(b.ang)*(b.src.r-6), b.src.y + Math.sin(b.ang)*(b.src.r-6)); ctx.lineTo(b.x,b.y); ctx.stroke(); ctx.restore();
+    if (!b.ai){ ctx.save(); ctx.strokeStyle = TEAM[k].col; ctx.lineWidth = 1.5; const p = (b.last/BUD_RELEASE); ctx.globalAlpha = 0.6*(1-p); ctx.beginPath(); ctx.arc(b.x,b.y,budR(b.val)+8+p*22,0,Math.PI*2); ctx.stroke(); ctx.restore(); }
+    drawBud(b, t); } }
+  for (const b of buds) drawBud(b, t);
+  for (const f of fx){ const life = f.big?1.2:0.6, p = f.t/life; ctx.strokeStyle = f.col; ctx.globalAlpha = 1-p; ctx.lineWidth = f.big?3:2;
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.r*(1+p*(f.big?0.8:1.2)), 0, Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1; }
+}
+
+// ---------- input ----------
+const drags = {};
+function toWorld(e){ return { x:(e.clientX - ox)/scale, y:(e.clientY - oy)/scale }; }
+function hit(w){ let best=null, bd=1e9; for (const c of cells){ const d = Math.hypot(c.x-w.x, c.y-w.y); if (d < c.r+16 && d < bd){ bd=d; best=c; } } return best; }
+function playerFor(e){ return twoP ? (e.clientX < SW/2 ? 1 : 2) : 1; }
+cv.addEventListener('pointerdown', e => {
+  Audio.start();
+  if (mode !== 'play') return;
+  e.preventDefault();
+  const w = toWorld(e), team = playerFor(e), c = hit(w);
+  drags[e.pointerId] = { sx:e.clientX, sy:e.clientY, t:performance.now(), wx:w.x, wy:w.y, team, cell:c, dragging:false };
+  try { cv.setPointerCapture(e.pointerId); } catch(_){}
+});
+cv.addEventListener('pointermove', e => {
+  const d = drags[e.pointerId]; if (!d) return;
+  const w = toWorld(e); d.wx = w.x; d.wy = w.y;
+  if (!d.dragging && Math.hypot(e.clientX-d.sx, e.clientY-d.sy) > 14 && d.cell && d.cell.team === d.team){ d.dragging = true; if (!sel[d.team]) sel[d.team] = d.cell; }
+});
+function endPointer(e){
+  const d = drags[e.pointerId]; if (!d) return; delete drags[e.pointerId];
+  if (mode !== 'play' || d.dragging) return;
+  tap(d.team, d.cell);
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', e => { delete drags[e.pointerId]; });
+
+function tap(team, c){
+  const s = sel[team];
+  if (!s || s.team !== team){
+    if (c && c.team === team){ sel[team] = c; tgt[team] = null; }
+    return;
+  }
+  if (!c){ launch(team); sel[team] = null; tgt[team] = null; return; }
+  if (c === s){ if (tgt[team]) decant(team); else { sel[team] = null; } return; }
+  if (c === tgt[team]){ decant(team); return; }
+  if (c.team === team && tgt[team]){ launch(team); sel[team] = c; tgt[team] = null; return; }
+  // new target (enemy, neutral, or one of yours to reinforce): first tap decants one
+  launch(team); tgt[team] = c; decant(team);
+}
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.floor(s); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
+function show(id, on){ $(id).style.display = on ? 'flex' : 'none'; }
+function updateTitle(){
+  $('dishPick').textContent = `DISH ${dish} / ${DISHES}`;
+  $('fieldBtn').textContent = dark ? 'DARKFIELD' : 'BRIGHTFIELD';
+  $('soundBtn').textContent = soundOn ? 'SOUND ON' : 'SOUND OFF';
+  $('muteBtn').textContent = soundOn ? 'SOUND ON' : 'SOUND OFF';
+  document.body.classList.toggle('dark', dark);
+}
+function startGame(two){
+  Audio.start();
+  twoP = two; demo = false; mode = 'play';
+  buildLevel(dish, false);
+  show('title', false); show('end', false); show('pause', false); $('ver').style.display = 'none';
+  $('hud').style.display = 'flex';
+  $('dishLbl').textContent = twoP ? 'TWO PLAYERS' : `DISH ${dish}`;
+  $('share').innerHTML = (twoP ? [1,0,2] : [1,0,...aiTeams]).map(k => `<div data-k="${k}" style="background:${k?TEAM[k].col:'#BDBDB8'};flex:1 1 0"></div>`).join('');
+  const h = $('hint');
+  h.textContent = twoP ? 'Blue plays the left half of the screen, red the right' : 'Tap your cell · tap a target · keep tapping to decant · pause and it sets off';
+  h.style.opacity = 1; setTimeout(() => h.style.opacity = 0, 6000);
+}
+function toTitle(){
+  mode = 'title'; demo = true; twoP = false; buildLevel(1 + (Math.random()*6|0), true);
+  show('pause', false); show('end', false); show('title', true); $('hud').style.display = 'none'; $('ver').style.display = 'block';
+  updateTitle();
+}
+function endGame(title, sub, won){
+  mode = 'end';
+  if (won && !twoP){ unlocked = Math.max(unlocked, Math.min(DISHES, dish+1)); store.set('unlocked', unlocked); }
+  $('endTitle').textContent = title; $('endSub').textContent = sub;
+  $('nextBtn').style.display = (won && !twoP && dish < DISHES) ? 'block' : 'none';
+  $('againBtn').textContent = won ? 'PLAY AGAIN' : 'TRY AGAIN';
+  show('end', true);
+}
+$('playBtn').onclick = () => startGame(false);
+$('twoBtn').onclick = () => startGame(true);
+$('prevDish').onclick = () => { dish = Math.max(1, dish-1); store.set('dish', dish); updateTitle(); };
+$('nextDish').onclick = () => { dish = Math.min(unlocked, dish+1); store.set('dish', dish); updateTitle(); };
+$('fieldBtn').onclick = () => { dark = !dark; store.set('dark', dark); buildBackdrop(); updateTitle(); };
+const toggleSound = () => { soundOn = !soundOn; store.set('sound', soundOn); Audio.start(); Audio.setOn(soundOn); updateTitle(); };
+$('soundBtn').onclick = toggleSound; $('muteBtn').onclick = toggleSound;
+$('pauseBtn').onclick = () => { if (mode==='play'){ mode = 'paused'; show('pause', true); } };
+$('resumeBtn').onclick = () => { mode = 'play'; show('pause', false); };
+$('restartBtn').onclick = () => startGame(twoP);
+$('quitBtn').onclick = toTitle; $('endQuitBtn').onclick = toTitle;
+$('againBtn').onclick = () => startGame(twoP);
+$('nextBtn').onclick = () => { dish = Math.min(DISHES, dish+1); store.set('dish', dish); startGame(false); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode==='play'){ mode='paused'; show('pause', true); } });
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+// ---------- loop ----------
+let last = performance.now(), shareT = 0;
+function frame(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now; const t = now/1000;
+  if (mode === 'play' || mode === 'title') { step(dt); checkEnd(); }
+  render(t, dt);
+  shareT += dt;
+  if (mode === 'play' && shareT > 0.2){
+    shareT = 0; const tot = totals();
+    for (const el of $('share').children){ el.style.flexGrow = Math.max(0.001, tot[+el.dataset.k]); }
+    $('clock').textContent = fmt(clock);
+    const foe = twoP ? 0 : aiTeams.reduce((a,k)=>a+tot[k],0);
+    Audio.setTension(twoP ? 0.4 : Math.max(0, Math.min(1, foe/(tot[1]+foe+0.01)*1.4 - 0.2)));
+  }
+  requestAnimationFrame(frame);
+}
+dish = Math.min(dish, unlocked);
+resize(); toTitle();
+requestAnimationFrame(frame);
+window.__cw = { get cells(){return cells;}, get buds(){return buds;}, tap, startGame, get mode(){return mode;}, sel, tgt, pend, VERSION };
+})();
+</script>
+</body>
+</html>
